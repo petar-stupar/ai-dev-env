@@ -20,10 +20,12 @@ import (
 var ErrNoNamespace = errors.New("no such namespace")
 
 // Mount is one host directory bind-mounted at a container path. Host is
-// absolute and symlink-resolved; Container is absolute and cleaned.
+// absolute and symlink-resolved; Container is absolute and cleaned. ReadOnly
+// mounts it read-only, so nothing in the container can write to it.
 type Mount struct {
 	Host      string `json:"host"`
 	Container string `json:"container"`
+	ReadOnly  bool   `json:"readonly,omitempty"`
 }
 
 // Image describes the base image a namespace was last built into.

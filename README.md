@@ -85,7 +85,7 @@ aide [-v] ns:<name> build [--no-cache]
 aide [-v] ns:<name> start [--yes]
 aide [-v] ns:<name> stop
 aide [-v] ns:<name> reset [--yes]
-aide [-v] ns:<name> mount <host> <container> [<host> <container>]... [--yes]
+aide [-v] ns:<name> mount <host> <container> [<host> <container>]... [--readonly] [--yes]
 aide [-v] ns:<name> umount <container-path>... [--yes]
 aide [-v] ns:<name> network open|allowlist [--yes]
 aide [-v] ns:<name> allow <host>...       add hosts (name or *.name) to the allowlist
@@ -103,6 +103,19 @@ aide help
 `mount` and `umount` take several pairs or paths, so switching to a new set of
 repos costs one restart, not one per repo.
 
+`--readonly` mounts every pair on that command read-only: nothing in the
+container, root included, can write to it. Use it for reference code, docs or
+another team's repo that the agents should read but not change:
+
+```sh
+aide ns:web mount ~/src/frontend /home/agent/workspace/frontend
+aide ns:web mount ~/src/design-system /home/agent/workspace/design-system --readonly
+```
+
+Mounting a container path that is already mounted replaces its host path and
+its mode, so the same command with or without `--readonly` switches it. In a
+`.aide` file the flag goes on the `mount` line, and `state` prints it there.
+
 `clone` commits the source container, so the clone carries the work done inside
 it, and copies the credentials volume, so the clone is already signed in. The
 cache volume starts empty and the clone gets a new port and passwords. It refuses
@@ -110,8 +123,9 @@ while the source is running unless you pass `--yes`, which commits it paused. It
 also refuses when Docker already has a container, image or volume under the new
 name, such as a volume kept by `remove --keep-volumes`: it would overwrite it.
 
-`ns new` lists every host directory the `.aide` file mounts. Read that list when
-the file is not yours: each line hands a host directory to the agents read-write.
+`ns new` lists every host directory the `.aide` file mounts, each marked
+read-write or read-only. Read that list when the file is not yours: each line
+hands a host directory to the agents, read-write unless it says `--readonly`.
 aide refuses to mount its own configuration directory and any directory that
 holds the Docker socket.
 
@@ -353,9 +367,10 @@ The policy shapes the agents; it is not what contains them. Three things are:
 - **The container.** It runs with `SYS_ADMIN` (and without AppArmor confinement
   where the host has AppArmor) because of those 9P mounts, so root inside it
   is close to root on the Docker host. That is why root is behind a password.
-- **What you mount.** Mounted repos are read-write, and an agent can leave
-  files there that run on the host later: a git hook, an editor task, an
-  `.envrc`. Mount what the work needs.
+- **What you mount.** Mounted repos are read-write unless mounted with
+  `--readonly`, and an agent can leave files in a read-write one that run on
+  the host later: a git hook, an editor task, an `.envrc`. Mount what the work
+  needs, and mount read-only what it only needs to read.
 
 - **The network allowlist.** See below.
 

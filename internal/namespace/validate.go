@@ -145,20 +145,20 @@ func validateMounts(pairs []config.Mount, home string, plat platform.Platform) (
 		if err != nil {
 			return nil, fmt.Errorf("mount %s %s: %w", p.Host, p.Container, err)
 		}
-		out = append(out, config.Mount{Host: h, Container: c})
+		out = append(out, config.Mount{Host: h, Container: c, ReadOnly: p.ReadOnly})
 	}
 	return out, nil
 }
 
 // mergeMounts applies validated pairs to cur: a container path already
-// mounted gets the new host, a new one is appended.
+// mounted gets the new host and mode, a new one is appended.
 func mergeMounts(cur, add []config.Mount) []config.Mount {
 	out := append([]config.Mount{}, cur...)
 	for _, a := range add {
 		replaced := false
 		for i := range out {
 			if out[i].Container == a.Container {
-				out[i].Host = a.Host
+				out[i] = a
 				replaced = true
 				break
 			}

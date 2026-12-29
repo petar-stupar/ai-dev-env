@@ -62,7 +62,7 @@ Usage:
   aide [-v] ns:<name> start [--yes]
   aide [-v] ns:<name> stop
   aide [-v] ns:<name> reset [--yes]
-  aide [-v] ns:<name> mount <host> <container> [<host> <container>]... [--yes]
+  aide [-v] ns:<name> mount <host> <container> [<host> <container>]... [--readonly] [--yes]
   aide [-v] ns:<name> umount <container-path>... [--yes]
   aide [-v] ns:<name> network open|allowlist [--yes]   which hosts the container may reach
   aide [-v] ns:<name> allow <host>...       add hosts (name or *.name) to the allowlist
@@ -100,6 +100,7 @@ type command struct {
 	Yes         bool
 	NoCache     bool
 	Context     string // dockerfile --context <dir>
+	ReadOnly    bool   // mount --readonly
 	KeepVolumes bool
 	Verbose     bool
 }
@@ -239,6 +240,9 @@ func parseNSVerb(c *command, name string, args []string) (*command, error) {
 	case "start", "reset", "mount", "umount", "network":
 		fs.BoolVar(&c.Yes, "yes", false, "")
 	}
+	if verb == "mount" {
+		fs.BoolVar(&c.ReadOnly, "readonly", false, "")
+	}
 	pos, err := parseInterspersed(fs, rest)
 	if err != nil {
 		return nil, err
@@ -251,7 +255,7 @@ func parseNSVerb(c *command, name string, args []string) (*command, error) {
 		}
 	case "mount":
 		if len(pos) == 0 || len(pos)%2 != 0 {
-			return nil, usagef("usage: aide ns:%s mount <host> <container> [<host> <container>]... (needs pairs)", name)
+			return nil, usagef("usage: aide ns:%s mount <host> <container> [<host> <container>]... [--readonly] (needs pairs)", name)
 		}
 	case "umount":
 		if len(pos) == 0 {
@@ -395,7 +399,7 @@ func execute(ctx context.Context, c *command, env func(string) string, stdin, st
 	case "mount":
 		pairs := make([]config.Mount, 0, len(c.Args)/2)
 		for i := 0; i < len(c.Args); i += 2 {
-			pairs = append(pairs, config.Mount{Host: c.Args[i], Container: c.Args[i+1]})
+			pairs = append(pairs, config.Mount{Host: c.Args[i], Container: c.Args[i+1], ReadOnly: c.ReadOnly})
 		}
 		return m.Mount(ctx, c.NS, pairs, home, o)
 	case "umount":

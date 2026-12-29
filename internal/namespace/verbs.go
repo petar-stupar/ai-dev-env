@@ -84,7 +84,7 @@ func (m *Manager) New(ctx context.Context, ns string, aide io.Reader, home strin
 		case aidefile.Mount:
 			var pairs []config.Mount
 			for i := 0; i+1 < len(c.Args); i += 2 {
-				pairs = append(pairs, config.Mount{Host: c.Args[i], Container: c.Args[i+1]})
+				pairs = append(pairs, config.Mount{Host: c.Args[i], Container: c.Args[i+1], ReadOnly: c.ReadOnly})
 			}
 			valid, err := m.validateMounts(pairs, home)
 			if err != nil {
@@ -110,10 +110,15 @@ func (m *Manager) New(ctx context.Context, ns string, aide io.Reader, home strin
 	m.printf("created namespace %s", ns)
 	m.printf("  stacks: %s", strings.Join(res.Names(), " "))
 	// Every mount is listed: the .aide file may be someone else's, and each
-	// line hands a host directory to the agents read-write.
+	// line hands a host directory to the agents, read-write unless it says
+	// --readonly.
 	m.printf("  mounts: %d", len(st.Mounts))
 	for _, mt := range st.Mounts {
-		m.printf("    %s -> %s (read-write)", mt.Host, mt.Container)
+		mode := "read-write"
+		if mt.ReadOnly {
+			mode = "read-only"
+		}
+		m.printf("    %s -> %s (%s)", mt.Host, mt.Container, mode)
 	}
 	m.printf("  port:   %d", st.Port)
 	if st.Restricted() {

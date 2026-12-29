@@ -323,7 +323,7 @@ func (m *Manager) runSpec(ns string, st *config.State, res *stacks.Resolution, i
 		spec.SecurityOpt = m.Plat.FilterSecurityOpt(spec.SecurityOpt)
 	}
 	for _, mt := range mounts {
-		spec.Mounts = append(spec.Mounts, docker.MountSpec{Type: "bind", Source: mt.Host, Target: mt.Container})
+		spec.Mounts = append(spec.Mounts, docker.MountSpec{Type: "bind", Source: mt.Host, Target: mt.Container, ReadOnly: mt.ReadOnly})
 	}
 	return spec
 }
