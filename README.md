@@ -91,7 +91,10 @@ aide [-v] ns:<name> network open|allowlist [--yes]
 aide [-v] ns:<name> allow <host>...       add hosts (name or *.name) to the allowlist
 aide [-v] ns:<name> disallow <host>...    remove hosts added with allow
 aide [-v] ns:<name> state                 print the configuration as .aide text
-aide [-v] ns:<name> dockerfile            print the Dockerfile build would use
+aide [-v] ns:<name> dockerfile [--context <dir>]
+                                          print the Dockerfile build would use; with
+                                          --context, write the whole build context
+                                          into <dir> (new or empty) instead
 aide stacks                               list the stack catalog
 aide version
 aide help

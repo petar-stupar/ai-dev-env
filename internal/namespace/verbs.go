@@ -616,6 +616,16 @@ func (m *Manager) State(ctx context.Context, ns string) (string, error) {
 
 // Dockerfile returns the Dockerfile that build would use.
 func (m *Manager) Dockerfile(ctx context.Context, ns string) ([]byte, error) {
+	bc, err := m.BuildContext(ctx, ns)
+	if err != nil {
+		return nil, err
+	}
+	return bc.Dockerfile, nil
+}
+
+// BuildContext is the whole context build would send to docker: the
+// Dockerfile and every file it copies.
+func (m *Manager) BuildContext(ctx context.Context, ns string) (*stacks.BuildContext, error) {
 	if err := config.ValidName(ns); err != nil {
 		return nil, err
 	}
@@ -627,11 +637,7 @@ func (m *Manager) Dockerfile(ctx context.Context, ns string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	bc, err := stacks.Generate(res)
-	if err != nil {
-		return nil, err
-	}
-	return bc.Dockerfile, nil
+	return stacks.Generate(res)
 }
 
 // List summarises every namespace. It holds no lock, so it only looks: the

@@ -68,7 +68,10 @@ Usage:
   aide [-v] ns:<name> allow <host>...       add hosts (name or *.name) to the allowlist
   aide [-v] ns:<name> disallow <host>...    remove hosts added with allow
   aide [-v] ns:<name> state                 print the configuration as .aide text
-  aide [-v] ns:<name> dockerfile            print the Dockerfile build would use
+  aide [-v] ns:<name> dockerfile [--context <dir>]
+                                          print the Dockerfile build would use; with
+                                          --context, write the whole build context
+                                          into <dir> (new or empty) instead
   aide stacks                               list the stack catalog
   aide version
   aide help
@@ -96,6 +99,7 @@ type command struct {
 	Args        []string
 	Yes         bool
 	NoCache     bool
+	Context     string // dockerfile --context <dir>
 	KeepVolumes bool
 	Verbose     bool
 }
@@ -230,6 +234,8 @@ func parseNSVerb(c *command, name string, args []string) (*command, error) {
 	switch verb {
 	case "build":
 		fs.BoolVar(&c.NoCache, "no-cache", false, "")
+	case "dockerfile":
+		fs.StringVar(&c.Context, "context", "", "")
 	case "start", "reset", "mount", "umount", "network":
 		fs.BoolVar(&c.Yes, "yes", false, "")
 	}
@@ -340,12 +346,22 @@ func execute(ctx context.Context, c *command, env func(string) string, stdin, st
 		fmt.Fprint(stdout, s)
 		return nil
 	case "dockerfile":
-		b, err := m.Dockerfile(ctx, c.NS)
+		bc, err := m.BuildContext(ctx, c.NS)
 		if err != nil {
 			return err
 		}
-		_, err = stdout.Write(b)
-		return err
+		if c.Context == "" {
+			_, err = stdout.Write(bc.Dockerfile)
+			return err
+		}
+		if err := os.MkdirAll(c.Context, 0o755); err != nil {
+			return err
+		}
+		if err := bc.WriteDir(c.Context); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "wrote the build context of %s to %s\n", c.NS, c.Context)
+		return nil
 	}
 
 	// Everything else talks to docker.
