@@ -188,3 +188,21 @@ func TestFilterSecurityOpt(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestWindowsDockerDesktop(t *testing.T) {
+	h := mk(t, &docker.Info{OperatingSystem: "Docker Desktop"}, t.TempDir(), "windows", nil, nil)
+	if h.Kind() != DockerDesktop {
+		t.Fatalf("kind %v", h.Kind())
+	}
+	for _, p := range []string{`C:\Users\me\src`, `D:\work`, `\\wsl.localhost\Ubuntu\home\me`} {
+		if err := h.CheckShared(p); err != nil {
+			t.Errorf("CheckShared(%q) = %v", p, err)
+		}
+	}
+	if len(h.Warnings()) != 0 {
+		t.Errorf("warnings: %v", h.Warnings())
+	}
+	if uid, gid := h.UIDGID(); uid != WindowsUID || gid != WindowsGID {
+		t.Errorf("UIDGID = %d, %d", uid, gid)
+	}
+}

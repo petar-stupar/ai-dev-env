@@ -1,0 +1,4 @@
+# The stack files are embedded into the binary and run in a Linux container,
+# so a Windows checkout must not turn their line endings into CRLF.
+* text=auto eol=lf
+*.zip binary

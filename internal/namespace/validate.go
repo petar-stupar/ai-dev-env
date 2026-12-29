@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/petar-stupar/ai-dev-env/internal/aidefile"
@@ -34,8 +35,25 @@ var ProtectedPaths = []string{
 }
 
 // within reports whether p is dir or inside it (both clean and absolute).
+// It compares container paths, which are always slash-separated.
 func within(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, dir+"/")
+}
+
+// hostWithin is within for host paths: separated by filepath.Separator, and
+// compared without case on Windows, whose file systems ignore it.
+func hostWithin(p, dir string) bool {
+	return hostWithinOS(p, dir, runtime.GOOS)
+}
+
+func hostWithinOS(p, dir, goos string) bool {
+	sep := "/"
+	if goos == "windows" {
+		sep = `\`
+		p, dir = strings.ToLower(strings.ReplaceAll(p, "/", sep)), strings.ToLower(strings.ReplaceAll(dir, "/", sep))
+	}
+	dir = strings.TrimSuffix(dir, sep)
+	return p == dir || strings.HasPrefix(p, dir+sep)
 }
 
 // CleanContainerPath checks and cleans a container mount path.
@@ -112,14 +130,14 @@ func (m *Manager) validateMounts(pairs []config.Mount, home string) ([]config.Mo
 		socks = append(socks, filepath.Join(home, ".docker", "run", "docker.sock"))
 	}
 	for _, v := range valid {
-		if within(v.Host, root) || within(root, v.Host) {
+		if hostWithin(v.Host, root) || hostWithin(root, v.Host) {
 			return nil, fmt.Errorf("mount %s %s: the host path holds aide's own configuration (%s), which stores the passwords of every namespace", v.Host, v.Container, root)
 		}
 		for _, s := range socks {
 			if r, err := filepath.EvalSymlinks(filepath.Dir(s)); err == nil {
 				s = filepath.Join(r, filepath.Base(s))
 			}
-			if within(s, v.Host) {
+			if hostWithin(s, v.Host) {
 				return nil, fmt.Errorf("mount %s %s: the host path holds the Docker socket (%s); a container that can reach it controls the host", v.Host, v.Container, s)
 			}
 		}

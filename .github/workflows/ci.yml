@@ -33,6 +33,13 @@ jobs:
         run: go vet ./...
       - name: go test
         run: go test ./... -race
+      - name: Cross-compile
+        run: |
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            echo "building $target"
+            GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath -o /dev/null ./cmd/aide
+            GOOS="${target%/*}" GOARCH="${target#*/}" go vet ./...
+          done
       - name: Install shellcheck
         run: sudo apt-get install -y shellcheck
       - name: shellcheck
@@ -42,6 +49,34 @@ jobs:
           if [ "${#files[@]}" -gt 0 ]; then
             shellcheck "${files[@]}"
           fi
+
+  # The Windows binary: build it, run it, and run the tests that cover what
+  # differs on Windows (file locks, the home directory, host paths, Docker
+  # Desktop). The rest of the suite drives /bin/sh and Unix paths and runs on
+  # Linux above.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: go vet
+        run: go vet ./...
+      - name: Build and run aide.exe
+        shell: bash
+        run: |
+          go build -trimpath -o aide.exe ./cmd/aide
+          ./aide.exe version
+          ./aide.exe stacks
+      - name: go test (portable)
+        shell: bash
+        run: |
+          go test ./internal/config -run 'TestLock|TestHome'
+          go test ./internal/platform -run 'TestWindows'
+          go test ./internal/namespace -run 'TestHostWithin'
+          go test ./internal/stacks -run 'TestGolden|Secrets|TestResolve'
 
   base-image:
     needs: test

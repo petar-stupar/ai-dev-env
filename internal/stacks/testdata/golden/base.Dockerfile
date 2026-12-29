@@ -108,7 +108,7 @@ USER root
 
 # ---- aide common tail ----
 RUN if [ -d /opt/node ]; then v=$(ls /opt/node | grep -E '^[0-9]+$' | sort -n | tail -1); [ -n "$v" ] && ln -sfn /opt/node/$v /opt/node/current; fi
-COPY aide/stacks aide/cache-dirs aide/allow-hosts /etc/aide/
+COPY --chmod=0644 aide/stacks aide/cache-dirs aide/allow-hosts /etc/aide/
 COPY --chmod=0755 aide/entrypoint.d/ /etc/aide/entrypoint.d/
 ENV AIDE_STACKS="base" WORKSPACE=/home/agent/workspace CODE_SERVER_PORT=8080
 USER root

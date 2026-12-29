@@ -11,9 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
-	"syscall"
 )
 
 // ErrNoNamespace is returned when a namespace has no state directory.
@@ -73,16 +73,28 @@ func (st *State) Restricted() bool { return st.Network == NetworkAllowlist }
 const CurrentVersion = 1
 
 // Dir returns the aide configuration directory: $XDG_CONFIG_HOME/aide, else
-// $HOME/.config/aide, on every platform. env looks up environment variables.
+// <home>/.config/aide, on every platform. env looks up environment variables.
 func Dir(env func(string) string) (string, error) {
 	if x := env("XDG_CONFIG_HOME"); x != "" && filepath.IsAbs(x) {
 		return filepath.Join(x, "aide"), nil
 	}
-	home := env("HOME")
+	home := Home(env)
 	if home == "" {
 		return "", errors.New("cannot locate the config directory: HOME is not set")
 	}
 	return filepath.Join(home, ".config", "aide"), nil
+}
+
+// Home is the user's home directory: $HOME, else on Windows %USERPROFILE%
+// (which is where Windows keeps it; HOME is usually unset there).
+func Home(env func(string) string) string {
+	if h := env("HOME"); h != "" {
+		return h
+	}
+	if runtime.GOOS == "windows" {
+		return env("USERPROFILE")
+	}
+	return ""
 }
 
 // Store reads and writes namespaces under Root (the directory Dir returns).
@@ -205,7 +217,8 @@ func (s *Store) List() ([]string, error) {
 	return names, nil
 }
 
-// Lock takes an exclusive, non-blocking flock on the namespace. A held lock
+// Lock takes an exclusive, non-blocking lock on the namespace (flock on
+// Unix, LockFileEx on Windows). A held lock
 // yields an error that says the namespace is busy.
 func (s *Store) Lock(ns string) (unlock func(), err error) {
 	dir := s.nsDir(ns)
@@ -216,15 +229,16 @@ func (s *Store) Lock(ns string) (unlock func(), err error) {
 	if err != nil {
 		return nil, fmt.Errorf("open lock file: %w", err)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	busy, err := lockFile(f, false)
+	if busy || err != nil {
 		f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
+		if busy {
 			return nil, fmt.Errorf("namespace %s is busy: another aide command holds its lock", ns)
 		}
 		return nil, fmt.Errorf("lock namespace %s: %w", ns, err)
 	}
 	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = unlockFile(f)
 		_ = f.Close()
 	}, nil
 }
@@ -301,12 +315,12 @@ func (s *Store) LockPorts() (unlock func(), err error) {
 	if err != nil {
 		return nil, fmt.Errorf("open ports lock file: %w", err)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+	if _, err := lockFile(f, true); err != nil {
 		f.Close()
 		return nil, fmt.Errorf("lock the port table: %w", err)
 	}
 	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = unlockFile(f)
 		_ = f.Close()
 	}, nil
 }

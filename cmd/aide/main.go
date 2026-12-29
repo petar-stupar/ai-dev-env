@@ -328,7 +328,7 @@ func execute(ctx context.Context, c *command, env func(string) string, stdin, st
 		ex.Verbose = stderr
 	}
 	dc := &docker.Client{R: ex}
-	home := env("HOME")
+	home := config.Home(env)
 	m := &namespace.Manager{
 		Store: store, Docker: dc, Out: stdout, Err: stderr,
 		Confirm: confirmer(stdin, stderr),

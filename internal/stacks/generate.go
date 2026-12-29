@@ -133,9 +133,13 @@ func Generate(r *Resolution) (*BuildContext, error) {
 		w("COPY --chmod=0644 %s /etc/claude-code/managed-settings.json", ContextManagedSettings)
 	}
 	if opencode {
-		w("COPY --chown=agent:agent %s %s/.config/opencode/opencode.json", ContextOpencode, AgentHome)
+		// The directory first, for the same reason as /etc/claude-code above.
+		w("RUN install -d -o agent -g agent -m 0755 %s/.config/opencode", AgentHome)
+		w("COPY --chown=agent:agent --chmod=0644 %s %s/.config/opencode/opencode.json", ContextOpencode, AgentHome)
 	}
-	w("COPY %s %s %s %s/", ContextStacks, ContextCacheDirs, ContextAllowHosts, EtcDir)
+	// Every COPY names its mode: a build context sent from Windows carries no
+	// Unix modes, and the docker CLI there marks every file executable.
+	w("COPY --chmod=0644 %s %s %s %s/", ContextStacks, ContextCacheDirs, ContextAllowHosts, EtcDir)
 	if len(hookOwner) > 0 {
 		w("COPY --chmod=0755 %s/ %s/entrypoint.d/", ContextHooksDir, EtcDir)
 	}

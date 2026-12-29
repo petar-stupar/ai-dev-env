@@ -48,8 +48,9 @@ namespace that restarts the container and keeps what you installed inside it.
 
 Docker objects per namespace: base image `aide-<ns>:base`, snapshot `aide-<ns>:snap` (a moving tag), container `aide-<ns>`, volumes `aide-<ns>-creds` and `aide-<ns>-cache`.
 
-Local state lives in `~/.config/aide` (or `$XDG_CONFIG_HOME/aide`), on Linux and
-macOS alike:
+Local state lives in `~/.config/aide` (or `$XDG_CONFIG_HOME/aide`) on Linux,
+macOS and Windows alike. On Windows `~` is `%USERPROFILE%` unless `HOME` is set,
+so the directory is usually `C:\Users\<you>\.config\aide`:
 
 ```
 ~/.config/aide/
@@ -519,6 +520,33 @@ Docker, but do not push a snapshot image anywhere.
   `<path> is outside Docker Desktop's file sharing list (...); add it under Settings > Resources > File sharing`.
 - **Colima.** Only `$HOME` is shared by default.
 - **OrbStack.** Expected to work.
+- **Windows, Docker Desktop.** `aide.exe` is a native Windows build
+  (`go install github.com/petar-stupar/ai-dev-env/cmd/aide@latest` from
+  PowerShell) and talks to Docker Desktop with the WSL 2 backend. The image and the container
+  are Linux, as everywhere else. Host paths are Windows paths, with `~`
+  expanding to your profile directory:
+
+  ```powershell
+  aide ns new web
+  aide ns:web build
+  aide ns:web mount C:\src\frontend /home/agent/workspace/frontend
+  aide ns:web mount ~/src/docs /home/agent/workspace/docs --readonly
+  aide ns:web start
+  ```
+
+  The WSL 2 backend shares every drive, so there is no file sharing list to
+  check. Paths under `\\wsl.localhost\<distro>\` work too and are faster for
+  large repos. Windows has no Unix user ids, so the `agent` user gets uid and
+  gid 1000; Docker Desktop does not map ids on these bind mounts, so ownership
+  inside the container does not depend on them. Running aide inside a WSL
+  distribution instead also works: that is the Linux build against the same
+  daemon.
+
+  The Windows build is compiled, vetted and smoke-tested in CI, and its
+  platform-specific code (file locks, the home directory, host path checks)
+  has tests that run on Windows. The full suite runs on Linux. A complete
+  build, start and remount on a Windows machine has not been tried yet, nor
+  have the 9P stacks (`terminalfs`, `dotnetdocfs`) on WSL 2's kernel.
 
 ## Migrating from ai-dev-env
 
