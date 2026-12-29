@@ -1,5 +1,5 @@
 # Runtime libraries the dotnet SDK needs on Ubuntu (ICU, OpenSSL, zlib, Kerberos,
-# tzdata). Identical in dotnet8 and dotnet10 so selecting both is harmless.
+# tzdata). Identical in every dotnet stack, so selecting several is harmless.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates libicu74 libssl3t64 zlib1g libgssapi-krb5-2 tzdata \
     && rm -rf /var/lib/apt/lists/*

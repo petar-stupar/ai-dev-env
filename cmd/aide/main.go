@@ -62,13 +62,16 @@ Usage:
   aide [-v] ns:<name> start [--yes]
   aide [-v] ns:<name> stop
   aide [-v] ns:<name> reset [--yes]
-  aide [-v] ns:<name> mount <host> <container> [<host> <container>]... [--yes]
+  aide [-v] ns:<name> mount <host> <container> [<host> <container>]... [--readonly] [--yes]
   aide [-v] ns:<name> umount <container-path>... [--yes]
   aide [-v] ns:<name> network open|allowlist [--yes]   which hosts the container may reach
   aide [-v] ns:<name> allow <host>...       add hosts (name or *.name) to the allowlist
   aide [-v] ns:<name> disallow <host>...    remove hosts added with allow
   aide [-v] ns:<name> state                 print the configuration as .aide text
-  aide [-v] ns:<name> dockerfile            print the Dockerfile build would use
+  aide [-v] ns:<name> dockerfile [--context <dir>]
+                                          print the Dockerfile build would use; with
+                                          --context, write the whole build context
+                                          into <dir> (new or empty) instead
   aide stacks                               list the stack catalog
   aide version
   aide help
@@ -96,6 +99,8 @@ type command struct {
 	Args        []string
 	Yes         bool
 	NoCache     bool
+	Context     string // dockerfile --context <dir>
+	ReadOnly    bool   // mount --readonly
 	KeepVolumes bool
 	Verbose     bool
 }
@@ -230,8 +235,13 @@ func parseNSVerb(c *command, name string, args []string) (*command, error) {
 	switch verb {
 	case "build":
 		fs.BoolVar(&c.NoCache, "no-cache", false, "")
+	case "dockerfile":
+		fs.StringVar(&c.Context, "context", "", "")
 	case "start", "reset", "mount", "umount", "network":
 		fs.BoolVar(&c.Yes, "yes", false, "")
+	}
+	if verb == "mount" {
+		fs.BoolVar(&c.ReadOnly, "readonly", false, "")
 	}
 	pos, err := parseInterspersed(fs, rest)
 	if err != nil {
@@ -245,7 +255,7 @@ func parseNSVerb(c *command, name string, args []string) (*command, error) {
 		}
 	case "mount":
 		if len(pos) == 0 || len(pos)%2 != 0 {
-			return nil, usagef("usage: aide ns:%s mount <host> <container> [<host> <container>]... (needs pairs)", name)
+			return nil, usagef("usage: aide ns:%s mount <host> <container> [<host> <container>]... [--readonly] (needs pairs)", name)
 		}
 	case "umount":
 		if len(pos) == 0 {
@@ -318,10 +328,11 @@ func execute(ctx context.Context, c *command, env func(string) string, stdin, st
 		ex.Verbose = stderr
 	}
 	dc := &docker.Client{R: ex}
-	home := env("HOME")
+	home := config.Home(env)
 	m := &namespace.Manager{
 		Store: store, Docker: dc, Out: stdout, Err: stderr,
 		Confirm: confirmer(stdin, stderr),
+		Secrets: namespace.HostSecrets(env, namespace.GHAuthToken),
 	}
 	if v := env("AIDE_FLATTEN_THRESHOLD"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -340,12 +351,22 @@ func execute(ctx context.Context, c *command, env func(string) string, stdin, st
 		fmt.Fprint(stdout, s)
 		return nil
 	case "dockerfile":
-		b, err := m.Dockerfile(ctx, c.NS)
+		bc, err := m.BuildContext(ctx, c.NS)
 		if err != nil {
 			return err
 		}
-		_, err = stdout.Write(b)
-		return err
+		if c.Context == "" {
+			_, err = stdout.Write(bc.Dockerfile)
+			return err
+		}
+		if err := os.MkdirAll(c.Context, 0o755); err != nil {
+			return err
+		}
+		if err := bc.WriteDir(c.Context); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "wrote the build context of %s to %s\n", c.NS, c.Context)
+		return nil
 	}
 
 	// Everything else talks to docker.
@@ -378,7 +399,7 @@ func execute(ctx context.Context, c *command, env func(string) string, stdin, st
 	case "mount":
 		pairs := make([]config.Mount, 0, len(c.Args)/2)
 		for i := 0; i < len(c.Args); i += 2 {
-			pairs = append(pairs, config.Mount{Host: c.Args[i], Container: c.Args[i+1]})
+			pairs = append(pairs, config.Mount{Host: c.Args[i], Container: c.Args[i+1], ReadOnly: c.ReadOnly})
 		}
 		return m.Mount(ctx, c.NS, pairs, home, o)
 	case "umount":

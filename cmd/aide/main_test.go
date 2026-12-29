@@ -98,6 +98,16 @@ func TestInterspersed(t *testing.T) {
 	if !c.Yes || !c.Verbose || !reflect.DeepEqual(c.Args, []string{"/h", "/c", "/h2", "/c2"}) {
 		t.Errorf("%+v", c)
 	}
+	if c.ReadOnly {
+		t.Errorf("mount without --readonly parsed as read-only: %+v", c)
+	}
+	ro, err := parse([]string{"ns:x", "mount", "/h", "/c", "--readonly"})
+	if err != nil || !ro.ReadOnly || !reflect.DeepEqual(ro.Args, []string{"/h", "/c"}) {
+		t.Errorf("%+v %v", ro, err)
+	}
+	if _, err := parse([]string{"ns:x", "umount", "/c", "--readonly"}); err == nil {
+		t.Error("umount accepted --readonly")
+	}
 	d, err := parse([]string{"ns", "remove", "--keep-volumes", "n", "--yes"})
 	if err != nil || !d.Yes || !d.KeepVolumes || d.Args[0] != "n" {
 		t.Errorf("%+v %v", d, err)

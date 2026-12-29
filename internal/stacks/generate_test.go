@@ -33,7 +33,7 @@ func mustGenerate(t *testing.T, cat map[string]*Stack, sel ...string) *BuildCont
 func TestGenerateConditionalCopies(t *testing.T) {
 	cat := genCatalog()
 	const claudeCopy = "COPY --chmod=0644 aide/managed-settings.json /etc/claude-code/managed-settings.json\n"
-	const ocCopy = "COPY --chown=agent:agent aide/opencode.json /home/agent/.config/opencode/opencode.json\n"
+	const ocCopy = "COPY --chown=agent:agent --chmod=0644 aide/opencode.json /home/agent/.config/opencode/opencode.json\n"
 	const hookCopy = "COPY --chmod=0755 aide/entrypoint.d/ /etc/aide/entrypoint.d/\n"
 
 	cases := []struct {

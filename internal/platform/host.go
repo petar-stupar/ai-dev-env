@@ -30,6 +30,7 @@ type Host struct {
 	env      func(string) string
 	ports    portsSource
 	ctx      context.Context
+	goos     string
 	warnings []string
 }
 
@@ -43,7 +44,7 @@ func detect(ctx context.Context, i infoer, ports portsSource, env func(string) s
 	if env == nil {
 		env = func(string) string { return "" }
 	}
-	h := &Host{info: info, home: home, env: env, ports: ports, ctx: ctx}
+	h := &Host{info: info, home: home, env: env, ports: ports, ctx: ctx, goos: goos}
 	h.kind = classify(info, env, goos)
 	return h, nil
 }
@@ -70,7 +71,18 @@ func (h *Host) Kind() Kind { return h.kind }
 // Warnings returns non-fatal problems noticed so far.
 func (h *Host) Warnings() []string { return append([]string(nil), h.warnings...) }
 
-func (h *Host) UIDGID() (int, int) { return os.Getuid(), os.Getgid() }
+// WindowsUID and WindowsGID are the agent user's ids when aide runs on
+// Windows, which has no Unix ids (os.Getuid returns -1). Docker Desktop does
+// not map ids on bind mounts from Windows, so any fixed id works; 1000 is
+// the usual first user on Linux.
+const WindowsUID, WindowsGID = 1000, 1000
+
+func (h *Host) UIDGID() (int, int) {
+	if h.goos == "windows" {
+		return WindowsUID, WindowsGID
+	}
+	return os.Getuid(), os.Getgid()
+}
 
 func under(path, dir string) bool {
 	path, dir = filepath.Clean(path), filepath.Clean(dir)
@@ -109,6 +121,11 @@ func (h *Host) sharedDirs() []string {
 func (h *Host) CheckShared(hostPath string) error {
 	switch h.kind {
 	case DockerDesktop:
+		if h.goos == "windows" {
+			// The WSL 2 backend shares every drive and the WSL file systems
+			// (\\wsl$\..., \\wsl.localhost\...); there is no list to check.
+			return nil
+		}
 		dirs := h.sharedDirs()
 		for _, d := range dirs {
 			if under(hostPath, d) {

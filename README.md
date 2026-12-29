@@ -48,8 +48,9 @@ namespace that restarts the container and keeps what you installed inside it.
 
 Docker objects per namespace: base image `aide-<ns>:base`, snapshot `aide-<ns>:snap` (a moving tag), container `aide-<ns>`, volumes `aide-<ns>-creds` and `aide-<ns>-cache`.
 
-Local state lives in `~/.config/aide` (or `$XDG_CONFIG_HOME/aide`), on Linux and
-macOS alike:
+Local state lives in `~/.config/aide` (or `$XDG_CONFIG_HOME/aide`) on Linux,
+macOS and Windows alike. On Windows `~` is `%USERPROFILE%` unless `HOME` is set,
+so the directory is usually `C:\Users\<you>\.config\aide`:
 
 ```
 ~/.config/aide/
@@ -85,13 +86,16 @@ aide [-v] ns:<name> build [--no-cache]
 aide [-v] ns:<name> start [--yes]
 aide [-v] ns:<name> stop
 aide [-v] ns:<name> reset [--yes]
-aide [-v] ns:<name> mount <host> <container> [<host> <container>]... [--yes]
+aide [-v] ns:<name> mount <host> <container> [<host> <container>]... [--readonly] [--yes]
 aide [-v] ns:<name> umount <container-path>... [--yes]
 aide [-v] ns:<name> network open|allowlist [--yes]
 aide [-v] ns:<name> allow <host>...       add hosts (name or *.name) to the allowlist
 aide [-v] ns:<name> disallow <host>...    remove hosts added with allow
 aide [-v] ns:<name> state                 print the configuration as .aide text
-aide [-v] ns:<name> dockerfile            print the Dockerfile build would use
+aide [-v] ns:<name> dockerfile [--context <dir>]
+                                          print the Dockerfile build would use; with
+                                          --context, write the whole build context
+                                          into <dir> (new or empty) instead
 aide stacks                               list the stack catalog
 aide version
 aide help
@@ -100,6 +104,19 @@ aide help
 `mount` and `umount` take several pairs or paths, so switching to a new set of
 repos costs one restart, not one per repo.
 
+`--readonly` mounts every pair on that command read-only: nothing in the
+container, root included, can write to it. Use it for reference code, docs or
+another team's repo that the agents should read but not change:
+
+```sh
+aide ns:web mount ~/src/frontend /home/agent/workspace/frontend
+aide ns:web mount ~/src/design-system /home/agent/workspace/design-system --readonly
+```
+
+Mounting a container path that is already mounted replaces its host path and
+its mode, so the same command with or without `--readonly` switches it. In a
+`.aide` file the flag goes on the `mount` line, and `state` prints it there.
+
 `clone` commits the source container, so the clone carries the work done inside
 it, and copies the credentials volume, so the clone is already signed in. The
 cache volume starts empty and the clone gets a new port and passwords. It refuses
@@ -107,8 +124,9 @@ while the source is running unless you pass `--yes`, which commits it paused. It
 also refuses when Docker already has a container, image or volume under the new
 name, such as a volume kept by `remove --keep-volumes`: it would overwrite it.
 
-`ns new` lists every host directory the `.aide` file mounts. Read that list when
-the file is not yours: each line hands a host directory to the agents read-write.
+`ns new` lists every host directory the `.aide` file mounts, each marked
+read-write or read-only. Read that list when the file is not yours: each line
+hands a host directory to the agents, read-write unless it says `--readonly`.
 aide refuses to mount its own configuration directory and any directory that
 holds the Docker socket.
 
@@ -150,8 +168,8 @@ aide calls the `docker` CLI, so it follows your current Docker context.
 | Stack | What it installs | Requires | Conflicts | SYS_ADMIN |
 | --- | --- | --- | --- | --- |
 | `base` | Ubuntu 24.04, build tools, git, ripgrep, tmux, neovim, code-server, the `agent` user, the entrypoint | | | |
-| `dotnet8` | .NET 8 SDK | base | | |
-| `dotnet10` | .NET 10 SDK | base | | |
+| `dotnet10` | .NET 10 SDK (LTS) | base | | |
+| `dotnet11` | .NET 11 SDK (STS) | base | | |
 | `python3` | Python 3 with pip and venv | base | | |
 | `clang` | clang, lld, lldb and clangd (LLVM 18) | base | | |
 | `golang` | Go, current stable; module and build caches on the cache volume | base | | |
@@ -160,6 +178,13 @@ aide calls the `docker` CLI, so it follows your current Docker context.
 | `node26` | Node.js 26 and npm | base | | |
 | `gh` | GitHub CLI; login kept on the credentials volume | base | | |
 | `qode` | [qode](https://github.com/nqode-io/qode), nQode's AI workflow CLI, in `~/.local/bin` | base | | |
+| `azure-cli` | Azure CLI (`az`) from Microsoft's apt repo, with build-time extensions (`azure-devops` by default); login and your own extensions kept on the credentials volume | base | | |
+| `gitleaks` | [gitleaks](https://github.com/gitleaks/gitleaks), the secret scanner | base | | |
+| `powershell` | PowerShell 7 (`pwsh`); modules from the PowerShell Gallery | base | | |
+| `terraform` | Terraform from HashiCorp's apt repo; provider plugin cache on the cache volume | base | | |
+| `terragrunt` | [Terragrunt](https://github.com/gruntwork-io/terragrunt); download and provider caches on the cache volume | terraform | | |
+| `tflint` | [TFLint](https://github.com/terraform-linters/tflint); plugins from `tflint --init` on the cache volume; suggests `terraform` | base | | |
+| `plumber` | [plumber](https://github.com/nqode-io/plumber), nQode's local workflow daemon and TUI for coding agents, with `claude-agent-acp`; state kept on the credentials volume; suggests `claude`, `qode`, `opencode` | base, node24, gh | | |
 | `terminalfs` | [terminalfs](https://github.com/petar-stupar/terminalfs): shell commands as files, one 9P tree per agent session; plugins for Claude Code and opencode | base | | yes |
 | `claude` | Claude Code and its VS Code extension; sign-in kept on the credentials volume | base | | |
 | `opencode` | upstream opencode | base | `opencode-filesystem` | |
@@ -174,11 +199,33 @@ on Linux hosts with AppArmor it also gets `--security-opt apparmor=unconfined`.
 
 Versions are "latest at build time". There is no way to pin them from the
 command line yet. `aide ns:web build --no-cache` after a `reset` picks up new
-releases of the agents and tools.
+releases of the agents and tools. Tools downloaded from GitHub releases
+(gitleaks, terragrunt, tflint, PowerShell) are checked against the checksums
+file published with the release.
+
+### Build secrets
+
+A stack can ask for an optional secret at build time. Only `plumber` does: its
+repository is private for now, so the release download needs a GitHub token.
+`build` takes the first of `GITHUB_TOKEN`, `GH_TOKEN` and `gh auth token` that
+gives a value on the host, and prints where it came from, never the value. The
+token goes to `docker build` as a BuildKit secret: it is not in the build
+context, any layer or the image. If no source has one, the build goes on
+without it. That is all a public repository needs. While the repository is
+private, the plumber step then fails and says to sign in.
+
+### Azure CLI extensions
+
+Extensions in the image come from the `AZ_EXTENSIONS` build argument in the
+`azure-cli` stack (default `azure-devops`). They live in a system directory, so
+a rebuild refreshes them. `az extension add <name>` inside the container
+installs into the user directory under `AZURE_CONFIG_DIR`. That directory is on
+the credentials volume, so the extension survives `reset`, rebuilds and
+`clone`. The extension index and download hosts are on the stack's allowlist.
 
 ### Side by side
 
-`dotnet8` and `dotnet10` install into the same `/usr/share/dotnet`. The SDK
+`dotnet10` and `dotnet11` install into the same `/usr/share/dotnet`. The SDK
 picks a version per project through `global.json`, as it does anywhere else.
 
 Each `nodeNN` stack installs into `/opt/node/NN` and adds versioned commands
@@ -191,13 +238,18 @@ selected version is also the default `node`, `npm` and `npx` on `PATH`.
 seeded from the binary on first run:
 
 ```
-aide ns:default stack base dotnet10 node24 python3 clang golang gh qode claude terminalfs opencode-filesystem dotnetdocfs
+aide ns:default stack base dotnet10 node24 python3 clang golang qode claude terminalfs dotnetdocfs plumber
 ```
 
-That is every stack that can coexist, one version each. `dotnet8`, `node22` and
-`node26` are left out as second versions, and `opencode` conflicts with
-`opencode-filesystem`. Edit the file in `~/.config/aide` to change what new
-namespaces start with. Existing namespaces are not touched.
+`dotnet11`, `node22` and `node26` are left out as second versions. Neither
+opencode stack is in it; add `opencode` or `opencode-filesystem` per namespace.
+`gh` is not named, but `plumber` requires it, so the default image has it.
+The infrastructure stacks (`azure-cli`, `terraform`, `terragrunt`, `tflint`,
+`gitleaks`, `powershell`) are opt-in. Edit the file in `~/.config/aide` to
+change what new namespaces start with. Existing namespaces are not touched.
+
+`dotnet8` was removed because .NET 8 is out of support. A namespace that still
+names it fails to resolve and is told to use `dotnet10` or `dotnet11`.
 
 ## How the agents are shaped
 
@@ -316,9 +368,10 @@ The policy shapes the agents; it is not what contains them. Three things are:
 - **The container.** It runs with `SYS_ADMIN` (and without AppArmor confinement
   where the host has AppArmor) because of those 9P mounts, so root inside it
   is close to root on the Docker host. That is why root is behind a password.
-- **What you mount.** Mounted repos are read-write, and an agent can leave
-  files there that run on the host later: a git hook, an editor task, an
-  `.envrc`. Mount what the work needs.
+- **What you mount.** Mounted repos are read-write unless mounted with
+  `--readonly`, and an agent can leave files in a read-write one that run on
+  the host later: a git hook, an editor task, an `.envrc`. Mount what the work
+  needs, and mount read-only what it only needs to read.
 
 - **The network allowlist.** See below.
 
@@ -334,8 +387,12 @@ send anywhere.
 
 The list has two parts. Each stack names the hosts it needs in its `stack.json`
 (`allow`): the Ubuntu archives, Open VSX, the Anthropic and Claude hosts,
-GitHub, the npm, NuGet, PyPI and Go module hosts, and so on, for the stacks you
-selected. You add your own per namespace:
+GitHub, the npm, NuGet, PyPI and Go module hosts, the Terraform registry, the
+Azure and Azure DevOps endpoints, the PowerShell Gallery, and so on, for the
+stacks you selected. The Azure entries cover sign-in, Resource Manager, Graph
+and the CLI's extension index, not your own resources: add hosts such as a
+Key Vault (`*.vault.azure.net`) or a Service Bus namespace yourself. You add
+your own per namespace:
 
 ```sh
 aide ns:web allow api.openai.com '*.example.com'   # a name, or *.name for its subdomains
@@ -388,10 +445,15 @@ mounted at `/home/agent/.credentials` and holds:
   alongside `.credentials.json`. Plugin state lives there too.
 - opencode's data directory: `~/.local/share/opencode` is a symlink into it.
 - the `gh` config: `GH_CONFIG_DIR` points there.
+- the Azure CLI's config, login and user extensions: `AZURE_CONFIG_DIR` points
+  there.
+- plumber's user policy and run store: `PLUMBER_CONFIG_DIR` and
+  `PLUMBER_STATE_DIR` point there.
 
 The cache volume `aide-<ns>-cache` is mounted at `/var/cache/aide` and holds
 subdirectories for the tools that were selected: `nuget`, `npm`, `gomod`,
-`gobuild`, `pip` and `xdg`. Tools are pointed at them with environment
+`gobuild`, `pip`, `terraform` (`TF_PLUGIN_CACHE_DIR`), `terragrunt`, `tflint`
+(`TFLINT_PLUGIN_DIR`) and `xdg`. Tools are pointed at them with environment
 variables, and `XDG_CACHE_HOME` goes to `xdg`. This keeps downloads out of the
 snapshot, and so out of every commit.
 
@@ -458,6 +520,33 @@ Docker, but do not push a snapshot image anywhere.
   `<path> is outside Docker Desktop's file sharing list (...); add it under Settings > Resources > File sharing`.
 - **Colima.** Only `$HOME` is shared by default.
 - **OrbStack.** Expected to work.
+- **Windows, Docker Desktop.** `aide.exe` is a native Windows build
+  (`go install github.com/petar-stupar/ai-dev-env/cmd/aide@latest` from
+  PowerShell) and talks to Docker Desktop with the WSL 2 backend. The image and the container
+  are Linux, as everywhere else. Host paths are Windows paths, with `~`
+  expanding to your profile directory:
+
+  ```powershell
+  aide ns new web
+  aide ns:web build
+  aide ns:web mount C:\src\frontend /home/agent/workspace/frontend
+  aide ns:web mount ~/src/docs /home/agent/workspace/docs --readonly
+  aide ns:web start
+  ```
+
+  The WSL 2 backend shares every drive, so there is no file sharing list to
+  check. Paths under `\\wsl.localhost\<distro>\` work too and are faster for
+  large repos. Windows has no Unix user ids, so the `agent` user gets uid and
+  gid 1000; Docker Desktop does not map ids on these bind mounts, so ownership
+  inside the container does not depend on them. Running aide inside a WSL
+  distribution instead also works: that is the Linux build against the same
+  daemon.
+
+  The Windows build is compiled, vetted and smoke-tested in CI, and its
+  platform-specific code (file locks, the home directory, host path checks)
+  has tests that run on Windows. The full suite runs on Linux. A complete
+  build, start and remount on a Windows machine has not been tried yet, nor
+  have the 9P stacks (`terminalfs`, `dotnetdocfs`) on WSL 2's kernel.
 
 ## Migrating from ai-dev-env
 

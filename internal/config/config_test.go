@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -238,5 +239,19 @@ func TestNewPassword(t *testing.T) {
 	}
 	if len(seen) < 49 {
 		t.Errorf("passwords not random: %d unique of 50", len(seen))
+	}
+}
+
+func TestHome(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	if got := Home(env(map[string]string{"HOME": "/h", "USERPROFILE": `C:\u`})); got != "/h" {
+		t.Errorf("HOME first: %q", got)
+	}
+	want := ""
+	if runtime.GOOS == "windows" {
+		want = `C:\u`
+	}
+	if got := Home(env(map[string]string{"USERPROFILE": `C:\u`})); got != want {
+		t.Errorf("no HOME: %q, want %q", got, want)
 	}
 }

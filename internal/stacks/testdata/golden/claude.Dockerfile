@@ -90,7 +90,7 @@ RUN set -eux; \
 
 # The runtime every stack's entrypoint.d hook builds on.
 COPY --chmod=0755 stacks/base/files/entrypoint.sh stacks/base/files/lib.sh /etc/aide/
-COPY --chmod=0755 stacks/base/files/install-node.sh /usr/local/lib/aide/
+COPY --chmod=0755 stacks/base/files/install-node.sh stacks/base/files/github-latest-tag.sh /usr/local/lib/aide/
 COPY --chmod=0755 stacks/base/files/aide-network.sh /usr/local/lib/aide/
 COPY --chmod=0644 stacks/base/files/tinyproxy.conf /etc/aide/proxy/
 # sudo resolves `mount` and `umount` through its secure_path, where
@@ -130,7 +130,7 @@ USER root
 RUN if [ -d /opt/node ]; then v=$(ls /opt/node | grep -E '^[0-9]+$' | sort -n | tail -1); [ -n "$v" ] && ln -sfn /opt/node/$v /opt/node/current; fi
 RUN install -d -m 0755 /etc/claude-code
 COPY --chmod=0644 aide/managed-settings.json /etc/claude-code/managed-settings.json
-COPY aide/stacks aide/cache-dirs aide/allow-hosts /etc/aide/
+COPY --chmod=0644 aide/stacks aide/cache-dirs aide/allow-hosts /etc/aide/
 COPY --chmod=0755 aide/entrypoint.d/ /etc/aide/entrypoint.d/
 ENV AIDE_STACKS="base claude" WORKSPACE=/home/agent/workspace CODE_SERVER_PORT=8080
 USER root

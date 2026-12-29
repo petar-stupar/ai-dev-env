@@ -189,6 +189,51 @@ func TestMountWhileRunning(t *testing.T) {
 	}
 }
 
+// Mounting a path that is already mounted, now read-only, changes only its
+// mode; that is a different mount set, so the container is recreated with
+// the bind read-only.
+func TestMountReadOnlyFlipsMode(t *testing.T) {
+	h := newHarness(t)
+	runningWeb(h, "")
+	h.ps("web", "")
+	h.ok("stop", "commit", "rm", "run")
+	h.image(ImageSnap("web"), "sha256:snap1", 31)
+	err := h.m.Mount(ctx, "web", []config.Mount{{Host: h.src("a"), Container: "/home/agent/workspace/a", ReadOnly: true}}, h.home, Options{})
+	h.golden("mount-readonly-running", err, "web")
+	st := h.load("web")
+	want := []config.Mount{{Host: h.src("a"), Container: "/home/agent/workspace/a", ReadOnly: true}}
+	if !mountsEqual(st.Mounts, want) || !mountsEqual(st.AppliedMounts, want) {
+		t.Errorf("mounts %+v applied %+v", st.Mounts, st.AppliedMounts)
+	}
+	if !strings.Contains(strings.Join(h.rec.Transcript(), "\n"), "dst=/home/agent/workspace/a,readonly") {
+		t.Errorf("the bind is not read-only:\n%s", strings.Join(h.rec.Transcript(), "\n"))
+	}
+}
+
+// A read-only mount in a .aide file is listed as such by ns new.
+func TestNewNamespaceReadOnlyMount(t *testing.T) {
+	h := newHarness(t)
+	h.free("web")
+	aide := "aide ns:x stack base\naide ns:x mount " + h.src("a") + " /home/agent/workspace/a --readonly\naide ns:x mount " + h.src("b") + " /home/agent/workspace/b\n"
+	if err := h.m.New(ctx, "web", strings.NewReader(aide), h.home); err != nil {
+		t.Fatal(err)
+	}
+	out := h.out.String()
+	for _, s := range []string{h.src("a") + " -> /home/agent/workspace/a (read-only)", h.src("b") + " -> /home/agent/workspace/b (read-write)"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("output lacks %q:\n%s", s, out)
+		}
+	}
+	got, err := h.m.State(ctx, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "aide ns:web mount "+h.src("a")+" /home/agent/workspace/a --readonly\n") ||
+		strings.Contains(got, "workspace/b --readonly") {
+		t.Errorf("state:\n%s", got)
+	}
+}
+
 // A clone shares its source's snapshot image. Remounting the source must not
 // delete that image by ID while the clone's tag still names it.
 func TestRemountKeepsSharedSnapshot(t *testing.T) {

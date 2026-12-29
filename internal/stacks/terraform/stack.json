@@ -1,0 +1,7 @@
+{
+  "description": "Terraform from HashiCorp's apt repo; the provider plugin cache on the cache volume",
+  "order": 45,
+  "requires": ["base"],
+  "cache": ["terraform"],
+  "allow": ["registry.terraform.io", "releases.hashicorp.com", "apt.releases.hashicorp.com", "github.com", "*.githubusercontent.com"]
+}

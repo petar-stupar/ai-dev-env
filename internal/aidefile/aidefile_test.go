@@ -43,15 +43,17 @@ func TestSplit(t *testing.T) {
 }
 
 func TestParse(t *testing.T) {
-	in := "# comment\n\n  # indented\naide ns:x stack a b\n   \naide ns:y mount /h/a /c/a '/h/b c' /c/b\naide ns:z mount ~/q /q\n"
+	in := "# comment\n\n  # indented\naide ns:x stack a b\n   \naide ns:y mount /h/a /c/a '/h/b c' /c/b\naide ns:z mount ~/q /q\naide ns:z mount --readonly /r /cr /s /cs\naide ns:z mount /t /ct --readonly\n"
 	got, err := Parse(strings.NewReader(in))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []Command{
-		{4, Stack, []string{"a", "b"}},
-		{6, Mount, []string{"/h/a", "/c/a", "/h/b c", "/c/b"}},
-		{7, Mount, []string{"~/q", "/q"}},
+		{Line: 4, Kind: Stack, Args: []string{"a", "b"}},
+		{Line: 6, Kind: Mount, Args: []string{"/h/a", "/c/a", "/h/b c", "/c/b"}},
+		{Line: 7, Kind: Mount, Args: []string{"~/q", "/q"}},
+		{Line: 8, Kind: Mount, Args: []string{"/r", "/cr", "/s", "/cs"}, ReadOnly: true},
+		{Line: 9, Kind: Mount, Args: []string{"/t", "/ct"}, ReadOnly: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v want %+v", got, want)
@@ -65,6 +67,8 @@ func TestParse(t *testing.T) {
 		{"aide ns:x mount", "line 1: missing arguments"},
 		{"aide ns:x mount /a", "line 1: odd mount arguments"},
 		{"aide ns:x mount /a /b /c", "line 1: odd mount arguments"},
+		{"aide ns:x mount --readonly", "line 1: missing arguments"},
+		{"aide ns:x mount --ro /a /b", `line 1: unknown mount flag "--ro"`},
 		{"aide ns: stack a", "line 1:"},
 		{"aide stack a", "line 1:"},
 		{"aide", "line 1: missing arguments"},
@@ -127,6 +131,7 @@ func TestPrintRoundTrip(t *testing.T) {
 	mounts := []config.Mount{
 		{Host: "/Users/me/my proj's", Container: "/work/a"},
 		{Host: "/plain", Container: "/work/b c"},
+		{Host: "/ref", Container: "/work/ref", ReadOnly: true},
 	}
 	out := Print("ns1", []string{"go", "node"}, mounts)
 	wantFirst := "aide ns:ns1 stack go node\n"
@@ -137,17 +142,24 @@ func TestPrintRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cmds) != 3 || cmds[0].Kind != Stack || !reflect.DeepEqual(cmds[0].Args, []string{"go", "node"}) {
+	if len(cmds) != 4 || cmds[0].Kind != Stack || !reflect.DeepEqual(cmds[0].Args, []string{"go", "node"}) {
 		t.Fatalf("cmds %+v", cmds)
 	}
 	if !reflect.DeepEqual(cmds[1].Args, []string{mounts[0].Host, mounts[0].Container}) ||
 		!reflect.DeepEqual(cmds[2].Args, []string{mounts[1].Host, mounts[1].Container}) {
 		t.Errorf("mounts %+v", cmds[1:])
 	}
+	if cmds[1].ReadOnly || cmds[2].ReadOnly || !cmds[3].ReadOnly ||
+		!reflect.DeepEqual(cmds[3].Args, []string{"/ref", "/work/ref"}) {
+		t.Errorf("read-only flags %+v", cmds[1:])
+	}
+	if got := Print("n", nil, mounts[2:]); got != "aide ns:n mount /ref /work/ref --readonly\n" {
+		t.Errorf("read-only Print = %q", got)
+	}
 	if got := Print("n", nil, nil); got != "" {
 		t.Errorf("empty Print = %q", got)
 	}
-	if got := Print("n", nil, mounts[1:]); got != "aide ns:n mount /plain '/work/b c'\n" {
+	if got := Print("n", nil, mounts[1:2]); got != "aide ns:n mount /plain '/work/b c'\n" {
 		t.Errorf("no stacks Print = %q", got)
 	}
 }

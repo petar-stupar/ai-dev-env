@@ -84,7 +84,7 @@ func (m *Manager) New(ctx context.Context, ns string, aide io.Reader, home strin
 		case aidefile.Mount:
 			var pairs []config.Mount
 			for i := 0; i+1 < len(c.Args); i += 2 {
-				pairs = append(pairs, config.Mount{Host: c.Args[i], Container: c.Args[i+1]})
+				pairs = append(pairs, config.Mount{Host: c.Args[i], Container: c.Args[i+1], ReadOnly: c.ReadOnly})
 			}
 			valid, err := m.validateMounts(pairs, home)
 			if err != nil {
@@ -110,10 +110,15 @@ func (m *Manager) New(ctx context.Context, ns string, aide io.Reader, home strin
 	m.printf("created namespace %s", ns)
 	m.printf("  stacks: %s", strings.Join(res.Names(), " "))
 	// Every mount is listed: the .aide file may be someone else's, and each
-	// line hands a host directory to the agents read-write.
+	// line hands a host directory to the agents, read-write unless it says
+	// --readonly.
 	m.printf("  mounts: %d", len(st.Mounts))
 	for _, mt := range st.Mounts {
-		m.printf("    %s -> %s (read-write)", mt.Host, mt.Container)
+		mode := "read-write"
+		if mt.ReadOnly {
+			mode = "read-only"
+		}
+		m.printf("    %s -> %s (%s)", mt.Host, mt.Container, mode)
 	}
 	m.printf("  port:   %d", st.Port)
 	if st.Restricted() {
@@ -241,6 +246,7 @@ func (m *Manager) Build(ctx context.Context, ns string, noCache bool) error {
 		return fmt.Errorf("build namespace %s: write the build context: %w", ns, err)
 	}
 	uid, gid := m.Plat.UIDGID()
+	secrets := m.buildSecrets(ctx, res)
 	id, err := m.Docker.Build(ctx, docker.BuildSpec{
 		Tag:     ImageBase(ns),
 		Dir:     dir,
@@ -250,6 +256,7 @@ func (m *Manager) Build(ctx context.Context, ns string, noCache bool) error {
 			"AGENT_GID": strconv.Itoa(gid),
 		},
 		Labels:   map[string]string{LabelNamespace: ns},
+		Secrets:  secrets,
 		Progress: m.out(),
 	})
 	if err != nil {
@@ -616,6 +623,16 @@ func (m *Manager) State(ctx context.Context, ns string) (string, error) {
 
 // Dockerfile returns the Dockerfile that build would use.
 func (m *Manager) Dockerfile(ctx context.Context, ns string) ([]byte, error) {
+	bc, err := m.BuildContext(ctx, ns)
+	if err != nil {
+		return nil, err
+	}
+	return bc.Dockerfile, nil
+}
+
+// BuildContext is the whole context build would send to docker: the
+// Dockerfile and every file it copies.
+func (m *Manager) BuildContext(ctx context.Context, ns string) (*stacks.BuildContext, error) {
 	if err := config.ValidName(ns); err != nil {
 		return nil, err
 	}
@@ -627,11 +644,7 @@ func (m *Manager) Dockerfile(ctx context.Context, ns string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	bc, err := stacks.Generate(res)
-	if err != nil {
-		return nil, err
-	}
-	return bc.Dockerfile, nil
+	return stacks.Generate(res)
 }
 
 // List summarises every namespace. It holds no lock, so it only looks: the

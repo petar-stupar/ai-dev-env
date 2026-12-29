@@ -1,0 +1,7 @@
+{
+  "description": ".NET 11 SDK (STS), side by side with dotnet10",
+  "order": 12,
+  "requires": ["base"],
+  "cache": ["nuget"],
+  "allow": ["nuget.org", "*.nuget.org", "builds.dotnet.microsoft.com", "dotnetcli.blob.core.windows.net"]
+}

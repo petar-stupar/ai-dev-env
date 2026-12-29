@@ -77,6 +77,9 @@ type Manager struct {
 	// Catalog loads the stack catalog; nil means stacks.Catalog. Tests set it
 	// to a synthetic catalog.
 	Catalog func() (map[string]*stacks.Stack, error)
+	// Secrets finds the host values of the build secrets stacks ask for; nil
+	// builds without any.
+	Secrets SecretSource
 }
 
 // Summary is one row of `ns list`.
@@ -320,7 +323,7 @@ func (m *Manager) runSpec(ns string, st *config.State, res *stacks.Resolution, i
 		spec.SecurityOpt = m.Plat.FilterSecurityOpt(spec.SecurityOpt)
 	}
 	for _, mt := range mounts {
-		spec.Mounts = append(spec.Mounts, docker.MountSpec{Type: "bind", Source: mt.Host, Target: mt.Container})
+		spec.Mounts = append(spec.Mounts, docker.MountSpec{Type: "bind", Source: mt.Host, Target: mt.Container, ReadOnly: mt.ReadOnly})
 	}
 	return spec
 }

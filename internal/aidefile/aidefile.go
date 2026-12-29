@@ -23,12 +23,17 @@ const (
 )
 
 // Command is one parsed line. For Stack, Args are stack names. For Mount, Args
-// are host/container pairs in order (even length, host paths not yet expanded).
+// are host/container pairs in order (even length, host paths not yet expanded)
+// and ReadOnly says the line had --readonly, which applies to every pair on it.
 type Command struct {
-	Line int
-	Kind Kind
-	Args []string
+	Line     int
+	Kind     Kind
+	Args     []string
+	ReadOnly bool
 }
+
+// ReadOnlyFlag marks a mount line's pairs read-only.
+const ReadOnlyFlag = "--readonly"
 
 // Parse reads .aide text. Blank lines and lines starting with # are skipped.
 // Every other line must be `aide ns:<any> stack <name>...`,
@@ -74,13 +79,26 @@ func Parse(r io.Reader) ([]Command, error) {
 			}
 			cmds = append(cmds, Command{Line: n, Kind: Stack, Args: args})
 		case "mount":
+			ro := false
+			pairs := args[:0:0]
+			for _, a := range args {
+				if a == ReadOnlyFlag {
+					ro = true
+					continue
+				}
+				if strings.HasPrefix(a, "-") {
+					return nil, fmt.Errorf("line %d: unknown mount flag %q (want %s)", n, a, ReadOnlyFlag)
+				}
+				pairs = append(pairs, a)
+			}
+			args = pairs
 			if len(args) == 0 {
 				return nil, fmt.Errorf("line %d: missing arguments: mount needs <host> <container>", n)
 			}
 			if len(args)%2 != 0 {
 				return nil, fmt.Errorf("line %d: odd mount arguments: expected host/container pairs, got %d", n, len(args))
 			}
-			cmds = append(cmds, Command{Line: n, Kind: Mount, Args: args})
+			cmds = append(cmds, Command{Line: n, Kind: Mount, Args: args, ReadOnly: ro})
 		case "allow":
 			if len(args) == 0 {
 				return nil, fmt.Errorf("line %d: missing arguments: allow needs at least one host", n)
@@ -230,7 +248,11 @@ func printStacksMounts(ns string, stacks []string, mounts []config.Mount) string
 		fmt.Fprintf(&b, "aide ns:%s stack %s\n", ns, strings.Join(stacks, " "))
 	}
 	for _, m := range mounts {
-		fmt.Fprintf(&b, "aide ns:%s mount %s %s\n", ns, Quote(m.Host), Quote(m.Container))
+		ro := ""
+		if m.ReadOnly {
+			ro = " " + ReadOnlyFlag
+		}
+		fmt.Fprintf(&b, "aide ns:%s mount %s %s%s\n", ns, Quote(m.Host), Quote(m.Container), ro)
 	}
 	return b.String()
 }

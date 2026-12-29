@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 )
 
 // ErrNotFound is returned when docker reports no such container, image or volume.
@@ -16,6 +17,9 @@ type IO struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
+	// Env is added to the inherited environment of the docker process, as
+	// KEY=value. Build secrets travel this way, never in argv.
+	Env []string
 }
 
 // Result is a finished docker command.
@@ -112,8 +116,16 @@ type BuildSpec struct {
 	NoCache   bool
 	BuildArgs map[string]string
 	Labels    map[string]string
-	Progress  io.Writer // build output
+	// Secrets maps a BuildKit secret id to its value. Each is passed as
+	// --secret id=<id>,env=<SecretEnv(id)> with the value in the docker
+	// process's environment only.
+	Secrets  map[string]string
+	Progress io.Writer // build output
 }
+
+// SecretEnv is the environment variable that carries build secret id to
+// docker build.
+func SecretEnv(id string) string { return "AIDE_SECRET_" + strings.ToUpper(id) }
 
 // MountSpec is one --mount.
 type MountSpec struct {

@@ -1,0 +1,8 @@
+{
+  "description": "plumber, nQode's local workflow daemon and TUI for coding agents, with claude-agent-acp; needs node24 and gh, state on the credentials volume",
+  "order": 65,
+  "requires": ["base", "node24", "gh"],
+  "suggests": ["claude", "qode", "opencode"],
+  "buildSecrets": [{"id": "github_token", "env": ["GITHUB_TOKEN", "GH_TOKEN"], "gh": true}],
+  "allow": ["github.com", "api.github.com", "*.githubusercontent.com", "registry.npmjs.org"]
+}

@@ -14,8 +14,8 @@ if ! command -v dotnetdoc >/dev/null 2>&1; then
     warn "dotnetdoc not on PATH; skipping"
     exit 0
 fi
-if ! has_stack dotnet8 && ! has_stack dotnet10; then
-    warn "no .NET SDK stack selected (dotnet8/dotnet10); dotnetdocfs will have no docs to serve"
+if ! has_stack dotnet10 && ! has_stack dotnet11; then
+    warn "no .NET SDK stack selected (dotnet10/dotnet11); dotnetdocfs will have no docs to serve"
 fi
 
 install -d -o "$AGENT_UID" -g "$AGENT_GID" "$m" || warn "could not create $m"

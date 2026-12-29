@@ -1,7 +1,7 @@
 {
-  "description": ".NET 10 SDK",
+  "description": ".NET 10 SDK (LTS)",
   "order": 11,
   "requires": ["base"],
   "cache": ["nuget"],
-  "allow": ["nuget.org", "*.nuget.org"]
+  "allow": ["nuget.org", "*.nuget.org", "builds.dotnet.microsoft.com", "dotnetcli.blob.core.windows.net"]
 }
