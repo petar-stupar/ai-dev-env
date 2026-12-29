@@ -1,14 +1,14 @@
 # Runtime libraries the dotnet SDK needs on Ubuntu (ICU, OpenSSL, zlib, Kerberos,
-# tzdata). Identical in dotnet8 and dotnet10 so selecting both is harmless.
+# tzdata). Identical in every dotnet stack, so selecting several is harmless.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates libicu74 libssl3t64 zlib1g libgssapi-krb5-2 tzdata \
     && rm -rf /var/lib/apt/lists/*
 
 # Microsoft's dotnet-install.sh gives arch-neutral installs and lets several SDK
 # channels coexist in one directory.
-ARG DOTNET8_CHANNEL=8.0
+ARG DOTNET11_CHANNEL=11.0
 RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
-    && bash /tmp/dotnet-install.sh --channel "${DOTNET8_CHANNEL}" --install-dir /usr/share/dotnet --no-path \
+    && bash /tmp/dotnet-install.sh --channel "${DOTNET11_CHANNEL}" --install-dir /usr/share/dotnet --no-path \
     && rm -f /tmp/dotnet-install.sh \
     && ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet
 

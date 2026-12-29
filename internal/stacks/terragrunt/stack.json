@@ -1,0 +1,7 @@
+{
+  "description": "Terragrunt, the Terraform wrapper; provider and download caches on the cache volume",
+  "order": 46,
+  "requires": ["terraform"],
+  "cache": ["terragrunt"],
+  "allow": ["registry.terraform.io", "releases.hashicorp.com", "github.com", "*.githubusercontent.com"]
+}

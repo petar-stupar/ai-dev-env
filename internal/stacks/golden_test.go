@@ -23,6 +23,8 @@ func goldenCases(t *testing.T) map[string][]string {
 		// its own stack's fragment.
 		"claude":   {"base", "claude"},
 		"opencode": {"base", "opencode"},
+		// The infrastructure stacks together, so their fragments are reviewed.
+		"infra": {"base", "terraform", "terragrunt", "tflint", "azure-cli", "gitleaks", "powershell", "dotnet11"},
 	}
 }
 

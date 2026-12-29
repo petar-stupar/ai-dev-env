@@ -71,11 +71,23 @@ func BuildArgs(s BuildSpec) []string {
 	for _, kv := range sortedKV(s.Labels) {
 		args = append(args, "--label", kv)
 	}
+	for _, id := range slices.Sorted(maps.Keys(s.Secrets)) {
+		args = append(args, "--secret", "id="+id+",env="+SecretEnv(id))
+	}
 	return append(args, s.Dir)
 }
 
+// buildEnv is the environment that carries s.Secrets, sorted by id.
+func buildEnv(s BuildSpec) []string {
+	var env []string
+	for _, id := range slices.Sorted(maps.Keys(s.Secrets)) {
+		env = append(env, SecretEnv(id)+"="+s.Secrets[id])
+	}
+	return env
+}
+
 func (c *Client) Build(ctx context.Context, s BuildSpec) (id string, err error) {
-	io := IO{Stdout: s.Progress, Stderr: s.Progress}
+	io := IO{Stdout: s.Progress, Stderr: s.Progress, Env: buildEnv(s)}
 	if _, err := c.R.Run(ctx, BuildArgs(s), io); err != nil {
 		return "", mapNotFound(err)
 	}

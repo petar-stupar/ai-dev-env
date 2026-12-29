@@ -69,3 +69,20 @@ func TestExecPipe(t *testing.T) {
 		t.Errorf("source err = %v", err)
 	}
 }
+
+func TestExecRunEnv(t *testing.T) {
+	t.Setenv("AIDE_TEST_INHERITED", "kept")
+	var verbose bytes.Buffer
+	e := &docker.Exec{Bin: "/bin/sh", Verbose: &verbose}
+	res, err := e.Run(context.Background(), []string{"-c", `printf '%s %s' "$AIDE_SECRET_X" "$AIDE_TEST_INHERITED"`},
+		docker.IO{Env: []string{"AIDE_SECRET_X=hush"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(res.Stdout) != "hush kept" {
+		t.Errorf("stdout = %q", res.Stdout)
+	}
+	if strings.Contains(verbose.String(), "hush") {
+		t.Errorf("verbose output shows the value: %q", verbose.String())
+	}
+}

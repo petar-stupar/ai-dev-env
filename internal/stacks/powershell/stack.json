@@ -1,0 +1,6 @@
+{
+  "description": "PowerShell 7 (pwsh); modules from the PowerShell Gallery",
+  "order": 44,
+  "requires": ["base"],
+  "allow": ["www.powershellgallery.com", "*.powershellgallery.com", "psg-prod-eastus.azureedge.net", "onegetcdn.azureedge.net", "aka.ms"]
+}

@@ -12,6 +12,17 @@ type RunReq struct {
 	Env         map[string]string `json:"env,omitempty"`
 }
 
+// BuildSecret is an optional build-time secret, such as a token for a
+// private download. Its value comes from the host at build time: the first
+// non-empty variable in Env, else `gh auth token` when GH is set. It is handed
+// to docker build as a BuildKit secret, so it is never part of the build
+// context, a layer or the image, and a build without it still runs.
+type BuildSecret struct {
+	ID  string   `json:"id"`
+	Env []string `json:"env,omitempty"`
+	GH  bool     `json:"gh,omitempty"`
+}
+
 // File is one file of a stack or of a generated build context.
 type File struct {
 	Data []byte
@@ -29,6 +40,9 @@ type Stack struct {
 	Run         RunReq   `json:"run"`
 	Cache       []string `json:"cache"` // subdirectories of /var/cache/aide
 	Allow       []string `json:"allow"` // hosts the stack needs when the network is an allowlist
+	// BuildSecrets are optional BuildKit secrets the fragment may mount with
+	// RUN --mount=type=secret,id=<id>,required=false.
+	BuildSecrets []BuildSecret `json:"buildSecrets"`
 
 	Fragment string            // Dockerfile fragment, no FROM
 	Hooks    map[string]File   // entrypoint.d/NN-name.sh -> file

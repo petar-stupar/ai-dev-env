@@ -16,6 +16,8 @@ var (
 	stackNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 	hookNameRe  = regexp.MustCompile(`^\d\d-[a-z0-9-]+\.sh$`)
 	cacheDirRe  = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$`)
+	secretIDRe  = regexp.MustCompile(`^[a-z0-9][a-z0-9_]*$`)
+	envNameRe   = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 )
 
 // Contrib document names a stack may ship under contrib/.
@@ -51,6 +53,8 @@ type stackJSON struct {
 	Run         RunReq     `json:"run"`
 	Cache       []string   `json:"cache"`
 	Allow       []string   `json:"allow"`
+	// BuildSecrets is decoded strictly too: a misspelt field is an error.
+	BuildSecrets []BuildSecret `json:"buildSecrets"`
 }
 
 // Catalog loads every embedded stack.
@@ -102,18 +106,19 @@ func loadStack(fsys fs.FS, name string) (*Stack, error) {
 		return nil, fmt.Errorf("stack %s: stack.json: trailing data", name)
 	}
 	s := &Stack{
-		Name:        name,
-		Description: sj.Description,
-		Order:       sj.Order,
-		Requires:    sj.Requires,
-		Conflicts:   sj.Conflicts,
-		Suggests:    sj.Suggests,
-		Run:         sj.Run,
-		Cache:       sj.Cache,
-		Allow:       sj.Allow,
-		Hooks:       map[string]File{},
-		Files:       map[string]File{},
-		Contrib:     map[string][]byte{},
+		Name:         name,
+		Description:  sj.Description,
+		Order:        sj.Order,
+		Requires:     sj.Requires,
+		Conflicts:    sj.Conflicts,
+		Suggests:     sj.Suggests,
+		Run:          sj.Run,
+		Cache:        sj.Cache,
+		Allow:        sj.Allow,
+		BuildSecrets: sj.BuildSecrets,
+		Hooks:        map[string]File{},
+		Files:        map[string]File{},
+		Contrib:      map[string][]byte{},
 	}
 
 	frag, err := fs.ReadFile(fsys, path.Join(name, "Dockerfile"))
@@ -240,6 +245,24 @@ func ValidateStack(s *Stack) error {
 	for _, h := range s.Allow {
 		if err := ValidHost(h); err != nil {
 			return fmt.Errorf("stack %s: allow: %w", s.Name, err)
+		}
+	}
+	seenSecret := map[string]bool{}
+	for _, b := range s.BuildSecrets {
+		if !secretIDRe.MatchString(b.ID) {
+			return fmt.Errorf("stack %s: buildSecrets: invalid id %q: want lower-case letters, digits and underscores", s.Name, b.ID)
+		}
+		if seenSecret[b.ID] {
+			return fmt.Errorf("stack %s: buildSecrets: id %s given twice", s.Name, b.ID)
+		}
+		seenSecret[b.ID] = true
+		if len(b.Env) == 0 && !b.GH {
+			return fmt.Errorf("stack %s: buildSecrets: %s has no source: give env, gh or both", s.Name, b.ID)
+		}
+		for _, e := range b.Env {
+			if !envNameRe.MatchString(e) {
+				return fmt.Errorf("stack %s: buildSecrets: %s: invalid environment variable %q", s.Name, b.ID, e)
+			}
 		}
 	}
 	for _, n := range s.Requires {

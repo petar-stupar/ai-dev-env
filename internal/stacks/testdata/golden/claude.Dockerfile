@@ -90,7 +90,7 @@ RUN set -eux; \
 
 # The runtime every stack's entrypoint.d hook builds on.
 COPY --chmod=0755 stacks/base/files/entrypoint.sh stacks/base/files/lib.sh /etc/aide/
-COPY --chmod=0755 stacks/base/files/install-node.sh /usr/local/lib/aide/
+COPY --chmod=0755 stacks/base/files/install-node.sh stacks/base/files/github-latest-tag.sh /usr/local/lib/aide/
 COPY --chmod=0755 stacks/base/files/aide-network.sh /usr/local/lib/aide/
 COPY --chmod=0644 stacks/base/files/tinyproxy.conf /etc/aide/proxy/
 # sudo resolves `mount` and `umount` through its secure_path, where

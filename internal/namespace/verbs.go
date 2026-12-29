@@ -241,6 +241,7 @@ func (m *Manager) Build(ctx context.Context, ns string, noCache bool) error {
 		return fmt.Errorf("build namespace %s: write the build context: %w", ns, err)
 	}
 	uid, gid := m.Plat.UIDGID()
+	secrets := m.buildSecrets(ctx, res)
 	id, err := m.Docker.Build(ctx, docker.BuildSpec{
 		Tag:     ImageBase(ns),
 		Dir:     dir,
@@ -250,6 +251,7 @@ func (m *Manager) Build(ctx context.Context, ns string, noCache bool) error {
 			"AGENT_GID": strconv.Itoa(gid),
 		},
 		Labels:   map[string]string{LabelNamespace: ns},
+		Secrets:  secrets,
 		Progress: m.out(),
 	})
 	if err != nil {

@@ -32,6 +32,9 @@ func (e *Exec) Run(ctx context.Context, args []string, io IO) (Result, error) {
 	e.echo(CommandLine(args))
 	cmd := exec.CommandContext(ctx, e.bin(), args...)
 	cmd.Stdin = io.Stdin
+	if len(io.Env) > 0 {
+		cmd.Env = append(os.Environ(), io.Env...)
+	}
 	var stdout, stderr bytes.Buffer
 	// One lock for both user writers: they may be the same writer (build
 	// progress) and exec copies stdout and stderr on separate goroutines.

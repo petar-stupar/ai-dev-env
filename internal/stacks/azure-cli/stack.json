@@ -1,0 +1,11 @@
+{
+  "description": "Azure CLI (az) from Microsoft's apt repo, with build-time extensions (AZ_EXTENSIONS, default azure-devops); login and user extensions on the credentials volume",
+  "order": 42,
+  "requires": ["base"],
+  "allow": [
+    "login.microsoftonline.com", "login.microsoft.com", "management.azure.com", "graph.microsoft.com", "aka.ms",
+    "azcliprod.blob.core.windows.net", "azcliextensionsync.blob.core.windows.net", "azurecliprod.blob.core.windows.net",
+    "packages.microsoft.com", "pypi.org", "files.pythonhosted.org",
+    "dev.azure.com", "*.dev.azure.com", "*.visualstudio.com", "ssh.dev.azure.com"
+  ]
+}

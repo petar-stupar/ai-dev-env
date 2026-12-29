@@ -2,9 +2,16 @@ package stacks
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
+
+// Removed maps a stack aide no longer ships to what replaces it, so a
+// namespace that still names it gets told what to pick.
+var Removed = map[string]string{
+	"dotnet8": "dotnet10 or dotnet11 (.NET 8 is out of support)",
+}
 
 // Resolve expands requires, rejects unknown names, conflicts (in either
 // direction) and cycles, and orders the result topologically with ties broken
@@ -22,6 +29,9 @@ func Resolve(cat map[string]*Stack, selected []string) (*Resolution, error) {
 		if !ok || s == nil {
 			if from != "" {
 				return fmt.Errorf("stack %s requires unknown stack %q", from, name)
+			}
+			if repl, ok := Removed[name]; ok {
+				return fmt.Errorf("stack %s was removed from aide; use %s instead", name, repl)
 			}
 			return fmt.Errorf("unknown stack %q (known: %s)", name, strings.Join(sortedKeys(cat), ", "))
 		}
@@ -193,6 +203,31 @@ func (r *Resolution) Allow() []string {
 		out = append(out, s.Allow...)
 	}
 	return sortDedup(out)
+}
+
+// BuildSecrets merges the build secrets of every stack by id, in resolution
+// order: the env variables of a later stack are appended to an earlier one's,
+// and gh is set when any stack sets it.
+func (r *Resolution) BuildSecrets() []BuildSecret {
+	var out []BuildSecret
+	idx := map[string]int{}
+	for _, s := range r.Stacks {
+		for _, b := range s.BuildSecrets {
+			i, ok := idx[b.ID]
+			if !ok {
+				idx[b.ID] = len(out)
+				out = append(out, BuildSecret{ID: b.ID, Env: append([]string(nil), b.Env...), GH: b.GH})
+				continue
+			}
+			for _, e := range b.Env {
+				if !slices.Contains(out[i].Env, e) {
+					out[i].Env = append(out[i].Env, e)
+				}
+			}
+			out[i].GH = out[i].GH || b.GH
+		}
+	}
+	return out
 }
 
 func sortDedup(in []string) []string {

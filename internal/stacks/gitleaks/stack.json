@@ -1,0 +1,5 @@
+{
+  "description": "gitleaks, the secret scanner for git repositories and files",
+  "order": 43,
+  "requires": ["base"]
+}

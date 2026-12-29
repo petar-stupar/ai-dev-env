@@ -29,6 +29,7 @@ type Call struct {
 	Args []string
 	To   []string
 	Pipe bool
+	Env  []string // the IO.Env of a Run
 }
 
 // Recorder implements docker.Runner. Each call is answered by the scripted
@@ -102,7 +103,7 @@ func exitErr(args []string, resp Response) error {
 // when set, receive the scripted output instead of Result.
 func (r *Recorder) Run(ctx context.Context, args []string, sio docker.IO) (docker.Result, error) {
 	r.mu.Lock()
-	r.calls = append(r.calls, Call{Args: slices.Clone(args)})
+	r.calls = append(r.calls, Call{Args: slices.Clone(args), Env: slices.Clone(sio.Env)})
 	resp, _ := r.match(args)
 	r.mu.Unlock()
 

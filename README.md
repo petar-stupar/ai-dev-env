@@ -153,8 +153,8 @@ aide calls the `docker` CLI, so it follows your current Docker context.
 | Stack | What it installs | Requires | Conflicts | SYS_ADMIN |
 | --- | --- | --- | --- | --- |
 | `base` | Ubuntu 24.04, build tools, git, ripgrep, tmux, neovim, code-server, the `agent` user, the entrypoint | | | |
-| `dotnet8` | .NET 8 SDK | base | | |
-| `dotnet10` | .NET 10 SDK | base | | |
+| `dotnet10` | .NET 10 SDK (LTS) | base | | |
+| `dotnet11` | .NET 11 SDK (STS) | base | | |
 | `python3` | Python 3 with pip and venv | base | | |
 | `clang` | clang, lld, lldb and clangd (LLVM 18) | base | | |
 | `golang` | Go, current stable; module and build caches on the cache volume | base | | |
@@ -163,6 +163,13 @@ aide calls the `docker` CLI, so it follows your current Docker context.
 | `node26` | Node.js 26 and npm | base | | |
 | `gh` | GitHub CLI; login kept on the credentials volume | base | | |
 | `qode` | [qode](https://github.com/nqode-io/qode), nQode's AI workflow CLI, in `~/.local/bin` | base | | |
+| `azure-cli` | Azure CLI (`az`) from Microsoft's apt repo, with build-time extensions (`azure-devops` by default); login and your own extensions kept on the credentials volume | base | | |
+| `gitleaks` | [gitleaks](https://github.com/gitleaks/gitleaks), the secret scanner | base | | |
+| `powershell` | PowerShell 7 (`pwsh`); modules from the PowerShell Gallery | base | | |
+| `terraform` | Terraform from HashiCorp's apt repo; provider plugin cache on the cache volume | base | | |
+| `terragrunt` | [Terragrunt](https://github.com/gruntwork-io/terragrunt); download and provider caches on the cache volume | terraform | | |
+| `tflint` | [TFLint](https://github.com/terraform-linters/tflint); plugins from `tflint --init` on the cache volume; suggests `terraform` | base | | |
+| `plumber` | [plumber](https://github.com/nqode-io/plumber), nQode's local workflow daemon and TUI for coding agents, with `claude-agent-acp`; state kept on the credentials volume; suggests `claude`, `qode`, `opencode` | base, node24, gh | | |
 | `terminalfs` | [terminalfs](https://github.com/petar-stupar/terminalfs): shell commands as files, one 9P tree per agent session; plugins for Claude Code and opencode | base | | yes |
 | `claude` | Claude Code and its VS Code extension; sign-in kept on the credentials volume | base | | |
 | `opencode` | upstream opencode | base | `opencode-filesystem` | |
@@ -177,11 +184,33 @@ on Linux hosts with AppArmor it also gets `--security-opt apparmor=unconfined`.
 
 Versions are "latest at build time". There is no way to pin them from the
 command line yet. `aide ns:web build --no-cache` after a `reset` picks up new
-releases of the agents and tools.
+releases of the agents and tools. Tools downloaded from GitHub releases
+(gitleaks, terragrunt, tflint, PowerShell) are checked against the checksums
+file published with the release.
+
+### Build secrets
+
+A stack can ask for an optional secret at build time. Only `plumber` does: its
+repository is private for now, so the release download needs a GitHub token.
+`build` takes the first of `GITHUB_TOKEN`, `GH_TOKEN` and `gh auth token` that
+gives a value on the host, and prints where it came from, never the value. The
+token goes to `docker build` as a BuildKit secret: it is not in the build
+context, any layer or the image. If no source has one, the build goes on
+without it. That is all a public repository needs. While the repository is
+private, the plumber step then fails and says to sign in.
+
+### Azure CLI extensions
+
+Extensions in the image come from the `AZ_EXTENSIONS` build argument in the
+`azure-cli` stack (default `azure-devops`). They live in a system directory, so
+a rebuild refreshes them. `az extension add <name>` inside the container
+installs into the user directory under `AZURE_CONFIG_DIR`. That directory is on
+the credentials volume, so the extension survives `reset`, rebuilds and
+`clone`. The extension index and download hosts are on the stack's allowlist.
 
 ### Side by side
 
-`dotnet8` and `dotnet10` install into the same `/usr/share/dotnet`. The SDK
+`dotnet10` and `dotnet11` install into the same `/usr/share/dotnet`. The SDK
 picks a version per project through `global.json`, as it does anywhere else.
 
 Each `nodeNN` stack installs into `/opt/node/NN` and adds versioned commands
@@ -194,13 +223,18 @@ selected version is also the default `node`, `npm` and `npx` on `PATH`.
 seeded from the binary on first run:
 
 ```
-aide ns:default stack base dotnet10 node24 python3 clang golang gh qode claude terminalfs opencode-filesystem dotnetdocfs
+aide ns:default stack base dotnet10 node24 python3 clang golang qode claude terminalfs dotnetdocfs plumber
 ```
 
-That is every stack that can coexist, one version each. `dotnet8`, `node22` and
-`node26` are left out as second versions, and `opencode` conflicts with
-`opencode-filesystem`. Edit the file in `~/.config/aide` to change what new
-namespaces start with. Existing namespaces are not touched.
+`dotnet11`, `node22` and `node26` are left out as second versions. Neither
+opencode stack is in it; add `opencode` or `opencode-filesystem` per namespace.
+`gh` is not named, but `plumber` requires it, so the default image has it.
+The infrastructure stacks (`azure-cli`, `terraform`, `terragrunt`, `tflint`,
+`gitleaks`, `powershell`) are opt-in. Edit the file in `~/.config/aide` to
+change what new namespaces start with. Existing namespaces are not touched.
+
+`dotnet8` was removed because .NET 8 is out of support. A namespace that still
+names it fails to resolve and is told to use `dotnet10` or `dotnet11`.
 
 ## How the agents are shaped
 
@@ -337,8 +371,12 @@ send anywhere.
 
 The list has two parts. Each stack names the hosts it needs in its `stack.json`
 (`allow`): the Ubuntu archives, Open VSX, the Anthropic and Claude hosts,
-GitHub, the npm, NuGet, PyPI and Go module hosts, and so on, for the stacks you
-selected. You add your own per namespace:
+GitHub, the npm, NuGet, PyPI and Go module hosts, the Terraform registry, the
+Azure and Azure DevOps endpoints, the PowerShell Gallery, and so on, for the
+stacks you selected. The Azure entries cover sign-in, Resource Manager, Graph
+and the CLI's extension index, not your own resources: add hosts such as a
+Key Vault (`*.vault.azure.net`) or a Service Bus namespace yourself. You add
+your own per namespace:
 
 ```sh
 aide ns:web allow api.openai.com '*.example.com'   # a name, or *.name for its subdomains
@@ -391,10 +429,15 @@ mounted at `/home/agent/.credentials` and holds:
   alongside `.credentials.json`. Plugin state lives there too.
 - opencode's data directory: `~/.local/share/opencode` is a symlink into it.
 - the `gh` config: `GH_CONFIG_DIR` points there.
+- the Azure CLI's config, login and user extensions: `AZURE_CONFIG_DIR` points
+  there.
+- plumber's user policy and run store: `PLUMBER_CONFIG_DIR` and
+  `PLUMBER_STATE_DIR` point there.
 
 The cache volume `aide-<ns>-cache` is mounted at `/var/cache/aide` and holds
 subdirectories for the tools that were selected: `nuget`, `npm`, `gomod`,
-`gobuild`, `pip` and `xdg`. Tools are pointed at them with environment
+`gobuild`, `pip`, `terraform` (`TF_PLUGIN_CACHE_DIR`), `terragrunt`, `tflint`
+(`TFLINT_PLUGIN_DIR`) and `xdg`. Tools are pointed at them with environment
 variables, and `XDG_CACHE_HOME` goes to `xdg`. This keeps downloads out of the
 snapshot, and so out of every commit.
 

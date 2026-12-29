@@ -1,0 +1,8 @@
+{
+  "description": "TFLint, the Terraform linter; plugins (tflint --init, signature-checked through Sigstore) on the cache volume",
+  "order": 47,
+  "requires": ["base"],
+  "suggests": ["terraform"],
+  "cache": ["tflint"],
+  "allow": ["github.com", "api.github.com", "*.githubusercontent.com", "tuf-repo-cdn.sigstore.dev"]
+}

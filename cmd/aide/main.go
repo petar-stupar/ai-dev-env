@@ -328,6 +328,7 @@ func execute(ctx context.Context, c *command, env func(string) string, stdin, st
 	m := &namespace.Manager{
 		Store: store, Docker: dc, Out: stdout, Err: stderr,
 		Confirm: confirmer(stdin, stderr),
+		Secrets: namespace.HostSecrets(env, namespace.GHAuthToken),
 	}
 	if v := env("AIDE_FLATTEN_THRESHOLD"); v != "" {
 		n, err := strconv.Atoi(v)
